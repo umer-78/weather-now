@@ -19,8 +19,8 @@ import { createStreets } from './streets.js';
 const ATLAS = 'https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/';
 const PALETTE = {
   light: { ocean: '#cfe6f5', land: '#fbfcfd', border: '#aebccc', grid: 'rgba(2, 132, 199, 0.16)' },
-  // Obsidian and champagne gold, to sit in the page's dark design.
-  dark: { ocean: '#0a1622', land: '#212a36', border: 'rgba(214, 180, 108, 0.6)', grid: 'rgba(214, 180, 108, 0.1)' },
+  // Night indigo and sakura pink, to sit in the page's anime design.
+  dark: { ocean: '#0b1440', land: '#2a3a78', border: 'rgba(255, 143, 199, 0.7)', grid: 'rgba(127, 224, 255, 0.12)' },
 };
 const MARKER = 0xd6b46c;
 const TILT_LIMIT = 1.3; // radians; keeps the poles from flipping over
