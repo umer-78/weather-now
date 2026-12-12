@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- Only this site's files, the pinned jsDelivr CDN and the import map below (by its
        hash: change the map, update the hash; test/page.test.js checks) may run code.
-       Network access is limited to Open-Meteo, OpenStreetMap and the CDN. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src 'none'; form-action 'self'; manifest-src 'self'; script-src 'self' 'sha256-gGBMy7aDnHeWxwjS1IWbYtRJ6eGNvL5bC7uZgb9+vrE=' https://cdn.jsdelivr.net; script-src-attr 'none'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data:; img-src 'self' data: blob: https://tile.openstreetmap.org https://cdn.jsdelivr.net; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://air-quality-api.open-meteo.com https://nominatim.openstreetmap.org https://tile.openstreetmap.org https://cdn.jsdelivr.net; upgrade-insecure-requests">
+       Network access is limited to Open-Meteo, OpenStreetMap, CARTO's map tiles and the CDN. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src 'none'; form-action 'self'; manifest-src 'self'; script-src 'self' 'sha256-gGBMy7aDnHeWxwjS1IWbYtRJ6eGNvL5bC7uZgb9+vrE=' https://cdn.jsdelivr.net; script-src-attr 'none'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data:; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.basemaps.cartocdn.com https://cdn.jsdelivr.net; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://air-quality-api.open-meteo.com https://nominatim.openstreetmap.org https://tile.openstreetmap.org https://*.basemaps.cartocdn.com https://cdn.jsdelivr.net; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Weather Now — Live Weather, 10-Day Forecast & a 3D World</title>
   <meta name="description" content="Current conditions, the next 24 hours, a 10-day forecast and air quality from the keyless Open-Meteo API. No API key, no tracking.">
@@ -293,7 +293,7 @@
     .globe.deep > canvas, .globe.deep > .globe-labels, .globe.deep > .globe-controls { visibility: hidden; }
     .globe[data-loading]::after { content: "Opening the street map…"; position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: var(--glass-strong); border: 1px solid var(--line-strong); color: var(--ivory); font-size: 13px; font-weight: 600; }
     .streets { position: absolute; inset: 0; z-index: 2; border-radius: 16px; overflow: hidden; cursor: grab; font: inherit; background: #0b1030; }
-    .streets .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.8); }
+    .streets .leaflet-tile-pane { filter: hue-rotate(8deg) saturate(1.6) brightness(1.25) contrast(1.05); } /* the night map, a little bluer and brighter for the anime sky */
     .streets .leaflet-bar a { background: var(--glass-strong); color: var(--ivory); border-bottom-color: var(--line); }
     .streets .leaflet-bar a:hover { color: var(--gold-hi); }
     .streets .leaflet-control-attribution { background: rgba(10, 13, 42, 0.7); color: var(--muted); }
@@ -449,7 +449,7 @@
     </main>
 
     <footer>
-      <p>Forecast and air quality from <a href="https://open-meteo.com/">Open-Meteo</a>, free for non-commercial use · Street map and place names © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>
+      <p>Forecast and air quality from <a href="https://open-meteo.com/">Open-Meteo</a>, free for non-commercial use · Street map and place names © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, map style © <a href="https://carto.com/attributions">CARTO</a></p>
       <p>Forecasts are model output for a grid point near the place, updated about every 15 minutes; local conditions can differ. For safety decisions, check your national weather service.</p>
       <p>Built by <a href="https://umer-78.github.io/">Umer Hashmi</a> · <a href="https://github.com/umer-78/weather-now">Source on GitHub</a></p>
     </footer>

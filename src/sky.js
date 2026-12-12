@@ -56,11 +56,11 @@ function moonTexture(age) {
         const lit = waxing ? x > k * edge : x < -k * edge;
         // darker towards the rim, with a few soft "seas"
         const seas = 0.9 - 0.12 * Math.max(0, Math.sin(x * 5 + 1) * Math.cos(y * 4 - 0.5));
-        const shade = (0.78 + 0.22 * Math.sqrt(1 - d)) * seas;
+        const shade = Math.min(1, (0.9 + 0.12 * Math.sqrt(1 - d)) * (seas + 0.08));
         const i = (py * s + px) * 4;
-        image.data[i] = lit ? 246 * shade : 30;
-        image.data[i + 1] = lit ? 241 * shade : 36;
-        image.data[i + 2] = lit ? 228 * shade : 52;
+        image.data[i] = lit ? 255 * shade : 30;
+        image.data[i + 1] = lit ? 249 * shade : 36;
+        image.data[i + 2] = lit ? 222 * shade : 52;
         image.data[i + 3] = (lit ? 255 : 60) * Math.min(1, (1 - d) * 24); // earthshine on the dark side
       }
     }
@@ -288,9 +288,9 @@ export function createSky(canvas) {
   }));
   stars.renderOrder = -2;
   const moon = new THREE.Sprite(new THREE.SpriteMaterial({ fog: false, depthWrite: false, transparent: true, toneMapped: false }));
-  moon.scale.setScalar(FAR * Math.tan(1.7 * RAD));
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow('rgba(210,220,245,0.28)', 'rgba(210,220,245,0)'), fog: false, depthWrite: false, transparent: true, toneMapped: false }));
-  halo.scale.setScalar(FAR * Math.tan(9 * RAD));
+  moon.scale.setScalar(FAR * Math.tan(3.4 * RAD)); // drawn large, as an anime moon is
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow('rgba(255,236,190,0.42)', 'rgba(190,200,255,0)'), fog: false, depthWrite: false, transparent: true, toneMapped: false }));
+  halo.scale.setScalar(FAR * Math.tan(16 * RAD));
   moon.renderOrder = halo.renderOrder = -2;
   scene.add(stars, halo, moon);
   let moonAge = -1;
@@ -402,6 +402,7 @@ export function createSky(canvas) {
   let time = 0;
 
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let opening = reduce ? 1 : 0;
   let raf = 0;
   let last = 0;
   let slow = 0;
@@ -433,7 +434,7 @@ export function createSky(canvas) {
     u.cloudDensity.value = now.density;
     u.cloudElevation.value = now.cloudElevation;
     if (u.overcast) { u.overcast.value = now.overcast; u.gloom.value = now.gloom; u.indigo.value = now.indigo; }
-    u.showSunDisc.value = Math.max(0, 1 - now.overcast * 1.6); // no sun through a full deck
+    u.showSunDisc.value = Math.max(0, 1 - now.overcast * 1.6) * (now.elevation > -1 ? 1 : 0); // no sun through a full deck, nor once it has set
     u.cloudScale.value = 0.00022;
     u.cloudSpeed.value = 0.00002; // how fast the clouds change shape
 
@@ -514,8 +515,16 @@ export function createSky(canvas) {
     const lightDir = now.elevation > -4 || now.moon < 0.05 ? sunVector : moonVector.copy(moon.position).normalize();
     anime.update(dt, t, lightDir, height);
 
-    camera.rotation.y += (-pointer.x * 0.05 + wander - camera.rotation.y) * Math.min(1, dt * 3);
-    camera.rotation.x += (0.3 - pointer.y * 0.035 + Math.min(scrollY / innerHeight, 2) * 0.06 - camera.rotation.x) * Math.min(1, dt * 3);
+    // The opening shot: a slow crane down from high in the clouds to the horizon, with the
+    // lens easing from long to wide, as a film opens on its sky. Then a gentle drift.
+    if (!reduce && opening < 1) opening = Math.min(1, opening + dt / 6.5);
+    const crane = 1 - (1 - opening) ** 3;
+    const fov = lerp(38, 55, crane);
+    if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    const sway = reduce ? 0 : Math.sin(t * 0.11) * 0.012;
+    camera.rotation.y += (-pointer.x * 0.05 + wander + (1 - crane) * 0.18 - camera.rotation.y) * Math.min(1, dt * 3);
+    camera.rotation.x += (0.3 + (1 - crane) * 0.75 + sway - pointer.y * 0.035 + Math.min(scrollY / innerHeight, 2) * 0.06 - camera.rotation.x) * Math.min(1, dt * 3);
+    camera.rotation.z = reduce ? 0 : (1 - crane) * -0.05 + Math.sin(t * 0.07) * 0.004;
   }
 
   function frame(stamp) {
