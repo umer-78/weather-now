@@ -205,6 +205,12 @@ function showUnit() {
   $('units').textContent = state.unit === 'c' ? '°C' : '°F';
 }
 
+/** A local time from the forecast (such as 2026-12-12T21:00) as the instant it is there. */
+function placeTime(local, data) {
+  const at = Date.parse(`${local}:00Z`) - (data?.utc_offset_seconds ?? 0) * 1000;
+  return Number.isFinite(at) ? new Date(at) : new Date();
+}
+
 function render() {
   const { data, place, unit } = state;
   if (!data) return;
@@ -212,7 +218,8 @@ function render() {
   const current = data.current;
   const days = dailyFromResponse(data.daily);
   const { icon } = describeCode(current.weather_code, current.is_day);
-  $('nowIcon').textContent = icon;
+  // A clear night shows tonight's moon as it really is (full, half, crescent), not always a crescent.
+  $('nowIcon').textContent = icon === '🌙' ? moonPhase(placeTime(current.time, data)).icon : icon;
   $('nowTemp').textContent = formatTemperature(current.temperature_2m, unit);
   $('nowPlace').textContent = placeLabel(place);
   $('nowSummary').textContent = summarise(current, unit);
@@ -431,7 +438,7 @@ function tiles(data, days, outlook, unit) {
     out.push(tile('☁️', 'Cloud cover', `${Math.round(c)}%`, c < 20 ? 'Mostly clear skies.' : c < 60 ? 'Some cloud about.' : c < 90 ? 'Mostly cloudy.' : 'Overcast.'));
   }
 
-  const moon = moonPhase(new Date());
+  const moon = moonPhase(placeTime(current.time, data));
   out.push(tile(moon.icon, 'Moon', moon.name, `${moon.lit}% lit.`));
   return out.join('');
 }
