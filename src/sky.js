@@ -13,6 +13,7 @@
 // Without WebGL the page keeps a still gradient in the same mood (index.html).
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { createAnime } from './anime.js';
 
 const DROPS = 2600;
 const FLAKES = 1600;
@@ -55,11 +56,11 @@ function moonTexture(age) {
         const lit = waxing ? x > k * edge : x < -k * edge;
         // darker towards the rim, with a few soft "seas"
         const seas = 0.9 - 0.12 * Math.max(0, Math.sin(x * 5 + 1) * Math.cos(y * 4 - 0.5));
-        const shade = (0.78 + 0.22 * Math.sqrt(1 - d)) * seas;
+        const shade = Math.min(1, (0.9 + 0.12 * Math.sqrt(1 - d)) * (seas + 0.08));
         const i = (py * s + px) * 4;
-        image.data[i] = lit ? 246 * shade : 30;
-        image.data[i + 1] = lit ? 241 * shade : 36;
-        image.data[i + 2] = lit ? 228 * shade : 52;
+        image.data[i] = lit ? 255 * shade : 30;
+        image.data[i + 1] = lit ? 249 * shade : 36;
+        image.data[i + 2] = lit ? 222 * shade : 52;
         image.data[i + 3] = (lit ? 255 : 60) * Math.min(1, (1 - d) * 24); // earthshine on the dark side
       }
     }
@@ -80,13 +81,18 @@ function skyMaterial() {
   const gaps = 'float threshold = 1.0 - cov;';
   if (fragment.includes(drift) && fragment.includes(out) && fragment.includes(gaps)) {
     shader.fragmentShader = fragment
-      .replace('uniform float time;', 'uniform float time;\n\t\tuniform vec2 cloudOffset;\n\t\tuniform float overcast;\n\t\tuniform float gloom;')
+      .replace('uniform float time;', 'uniform float time;\n\t\tuniform vec2 cloudOffset;\n\t\tuniform float overcast;\n\t\tuniform float gloom;\n\t\tuniform float indigo;')
       .replace(drift, 'cloudUV += cloudOffset;')
       .replace(gaps, 'float threshold = ( 1.0 - cov ) * ( 1.0 - overcast ) - overcast * 0.4;') // an overcast deck has no gaps
       .replace(out, `float lum = dot( texColor, vec3( 0.2126, 0.7152, 0.0722 ) );
+			// painted, not photographed: richer colour, the blue leaning a little to cyan
+			texColor = max( mix( vec3( lum ), texColor, 1.35 ) * vec3( 0.96, 1.0, 1.04 ), 0.0 );
+			// an anime night is never black: deep indigo overhead, blue-violet near the horizon
+			float up = clamp( normalize( vWorldPosition - cameraPosition ).y * 2.5, 0.0, 1.0 );
+			texColor += indigo * mix( vec3( 0.16, 0.2, 0.62 ), vec3( 0.03, 0.05, 0.24 ), up ) * ( 1.0 - overcast * 0.6 );
 			texColor = mix( texColor, vec3( lum ) * vec3( 0.94, 0.97, 1.0 ), overcast ) * ( 1.0 - gloom );
 			${out}`);
-    Object.assign(shader.uniforms, { cloudOffset: { value: new THREE.Vector2() }, overcast: { value: 0 }, gloom: { value: 0 } });
+    Object.assign(shader.uniforms, { cloudOffset: { value: new THREE.Vector2() }, overcast: { value: 0 }, gloom: { value: 0 }, indigo: { value: 0 } });
     shader.needsUpdate = true;
   }
   return sky;
@@ -282,9 +288,9 @@ export function createSky(canvas) {
   }));
   stars.renderOrder = -2;
   const moon = new THREE.Sprite(new THREE.SpriteMaterial({ fog: false, depthWrite: false, transparent: true, toneMapped: false }));
-  moon.scale.setScalar(FAR * Math.tan(1.7 * RAD));
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow('rgba(210,220,245,0.28)', 'rgba(210,220,245,0)'), fog: false, depthWrite: false, transparent: true, toneMapped: false }));
-  halo.scale.setScalar(FAR * Math.tan(9 * RAD));
+  moon.scale.setScalar(FAR * Math.tan(3.4 * RAD)); // drawn large, as an anime moon is
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow('rgba(255,236,190,0.42)', 'rgba(190,200,255,0)'), fog: false, depthWrite: false, transparent: true, toneMapped: false }));
+  halo.scale.setScalar(FAR * Math.tan(16 * RAD));
   moon.renderOrder = halo.renderOrder = -2;
   scene.add(stars, halo, moon);
   let moonAge = -1;
@@ -346,6 +352,8 @@ export function createSky(canvas) {
   bolt.frustumCulled = false;
   bolt.renderOrder = 2;
   scene.add(drops, flakes, bolt);
+  const anime = createAnime(scene, camera, renderer);
+  const moonVector = new THREE.Vector3();
   function strike() {
     const points = [];
     const fork = (x, y, len, depth) => {
@@ -384,7 +392,7 @@ export function createSky(canvas) {
   const want = {
     turbidity: 2, rayleigh: 1.2, mie: 0.003, g: 0.86, coverage: 0.2, density: 0.35, cloudElevation: 0.5, exposure: 0.3, overcast: 0, gloom: 0,
     elevation: 30, across: 0.5, stars: 0, moon: 0, moonAcross: 0.7, moonElevation: 25, rain: 0, snow: 0, settled: 0, haze: 0,
-    wet: 0, heat: 0, frost: 0, hazeColor: new THREE.Color(HAZE.day),
+    wet: 0, heat: 0, frost: 0, indigo: 0, hazeColor: new THREE.Color(HAZE.day),
   };
   const now = { ...want, hazeColor: new THREE.Color(HAZE.day) };
   let wind = { direction: new THREE.Vector2(1, 0), speed: 3, gusts: 3 };
@@ -394,6 +402,7 @@ export function createSky(canvas) {
   let time = 0;
 
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let opening = reduce ? 1 : 0;
   let raf = 0;
   let last = 0;
   let slow = 0;
@@ -420,11 +429,12 @@ export function createSky(canvas) {
     u.rayleigh.value = now.rayleigh;
     u.mieCoefficient.value = now.mie;
     u.mieDirectionalG.value = now.g;
-    u.cloudCoverage.value = now.coverage;
+    // the painted clouds (anime.js) carry the weight; the sky's own layer stays a thin veil until it is overcast
+    u.cloudCoverage.value = now.coverage * lerp(0.45, 1, now.overcast);
     u.cloudDensity.value = now.density;
     u.cloudElevation.value = now.cloudElevation;
-    if (u.overcast) { u.overcast.value = now.overcast; u.gloom.value = now.gloom; }
-    u.showSunDisc.value = Math.max(0, 1 - now.overcast * 1.6); // no sun through a full deck
+    if (u.overcast) { u.overcast.value = now.overcast; u.gloom.value = now.gloom; u.indigo.value = now.indigo; }
+    u.showSunDisc.value = Math.max(0, 1 - now.overcast * 1.6) * (now.elevation > -1 ? 1 : 0); // no sun through a full deck, nor once it has set
     u.cloudScale.value = 0.00022;
     u.cloudSpeed.value = 0.00002; // how fast the clouds change shape
 
@@ -501,8 +511,20 @@ export function createSky(canvas) {
 
     // A little parallax with the pointer and the scroll, and a slow look around.
     const wander = reduce ? 0 : Math.sin(t * 0.045) * 0.03;
-    camera.rotation.y += (-pointer.x * 0.05 + wander - camera.rotation.y) * Math.min(1, dt * 3);
-    camera.rotation.x += (0.3 - pointer.y * 0.035 + Math.min(scrollY / innerHeight, 2) * 0.06 - camera.rotation.x) * Math.min(1, dt * 3);
+    // The anime layer is lit by the sun by day and the moon by night.
+    const lightDir = now.elevation > -4 || now.moon < 0.05 ? sunVector : moonVector.copy(moon.position).normalize();
+    anime.update(dt, t, lightDir, height);
+
+    // The opening shot: a slow crane down from high in the clouds to the horizon, with the
+    // lens easing from long to wide, as a film opens on its sky. Then a gentle drift.
+    if (!reduce && opening < 1) opening = Math.min(1, opening + dt / 6.5);
+    const crane = 1 - (1 - opening) ** 3;
+    const fov = lerp(38, 55, crane);
+    if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    const sway = reduce ? 0 : Math.sin(t * 0.11) * 0.012;
+    camera.rotation.y += (-pointer.x * 0.05 + wander + (1 - crane) * 0.18 - camera.rotation.y) * Math.min(1, dt * 3);
+    camera.rotation.x += (0.3 + (1 - crane) * 0.75 + sway - pointer.y * 0.035 + Math.min(scrollY / innerHeight, 2) * 0.06 - camera.rotation.x) * Math.min(1, dt * 3);
+    camera.rotation.z = reduce ? 0 : (1 - crane) * -0.05 + Math.sin(t * 0.07) * 0.004;
   }
 
   function frame(stamp) {
@@ -516,6 +538,7 @@ export function createSky(canvas) {
     if (slow > 40 && ratio > 0.6) { ratio = Math.max(0.6, ratio - 0.25); renderer.setPixelRatio(ratio); fit(); slow = 0; }
     step(dt, t);
     renderer.render(scene, camera);
+    anime.render();
     // Through the glass only when there is something on it.
     if (frameTexture && (now.wet > 0.01 || now.heat > 0.01 || now.frost > 0.01)) {
       renderer.copyFramebufferToTexture(frameTexture);
@@ -578,6 +601,7 @@ export function createSky(canvas) {
 
       // Stars come out as the dusk deepens; the moon shows when it is up.
       const open = Math.max(0, 1 - mood.clouds * 1.1);
+      want.indigo = mood.night ? 0.3 + 0.7 * dusk : 0;
       want.stars = mood.night ? clamp01((-elevation - 6) / 8) * open : 0;
       const moonUp = mood.night && moonPhase && mood.moon;
       want.moon = moonUp ? Math.max(0.15, 1 - mood.clouds * 0.9) * clamp01((-elevation - 2) / 4) : 0;
@@ -610,6 +634,7 @@ export function createSky(canvas) {
         gusts: Math.max(3, mood.wind.gusts ?? mood.wind.speed),
       };
       lightning = mood.lightning;
+      anime.set(mood, { night: mood.night, golden, dusk, haze: want.hazeColor });
       wake();
     },
   };

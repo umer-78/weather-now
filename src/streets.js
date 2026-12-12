@@ -1,8 +1,10 @@
-// The street map the globe hands over to when you zoom in past it: OpenStreetMap's own
-// map, down to single houses and the name of every town, village and street, drawn by
-// Leaflet. Loaded only when first needed.
+// The street map the globe hands over to when you zoom in past it: OpenStreetMap's data,
+// down to single houses and the name of every town, village and street, drawn by
+// Leaflet. The tiles are CARTO's night map, which names places in English (Latin script)
+// wherever the map has an English name, so a visitor can read Tokyo or Lahore after
+// zooming in, not only 東京 or لاہور. Loaded only when first needed.
 const LIBRARY = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
-const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILES = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
 const LEAVE_AT = 4; // zooming out to here goes back to the globe
 
 function load(tag, attributes) {
@@ -30,7 +32,8 @@ export async function createStreets(container, { onPick, onLeave }) {
   const map = L.map(box, { zoomControl: false, minZoom: LEAVE_AT, maxZoom: 19, worldCopyJump: true });
   L.tileLayer(TILES, {
     maxZoom: 19,
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    subdomains: 'abcd',
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',
   }).addTo(map);
   L.control.zoom({ position: 'topright' }).addTo(map);
   L.control.scale({ position: 'bottomleft' }).addTo(map);
