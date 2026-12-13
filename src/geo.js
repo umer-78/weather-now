@@ -15,6 +15,22 @@ export function toSphere(lat, lon, r = 1) {
   };
 }
 
+/** Where the sun is overhead at a moment: its latitude (the sun's declination) and
+ *  longitude, in degrees, from NOAA's approximation (good to well under a degree). */
+export function subsolarPoint(date = new Date()) {
+  const start = Date.UTC(date.getUTCFullYear(), 0, 1);
+  const days = (Date.UTC(date.getUTCFullYear() + 1, 0, 1) - start) / 86400000;
+  const hours = date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600;
+  const g = ((2 * Math.PI) / days) * (Math.floor((date - start) / 86400000) + (hours - 12) / 24);
+  const declination = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g)
+    + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const equation = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g)
+    - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g)); // minutes the sun runs ahead of the clock
+  let lon = -15 * (hours - 12 + equation / 60);
+  lon = ((((lon + 180) % 360) + 360) % 360) - 180;
+  return { lat: declination / RAD, lon };
+}
+
 /** Latitude/longitude of a point on the sphere: the inverse of toSphere. */
 export function fromSphere({ x, y, z }) {
   const r = Math.hypot(x, y, z);

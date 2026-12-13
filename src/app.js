@@ -8,6 +8,7 @@ import {
 import { coordinateLabel, parseCoordinates } from './geo.js';
 import { skyMood, hourConditions, sunTimes } from './mood.js';
 import { createCache, retryDelay } from './cache.js';
+import { icon as draw } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -218,21 +219,23 @@ function render() {
   const current = data.current;
   const days = dailyFromResponse(data.daily);
   const { icon } = describeCode(current.weather_code, current.is_day);
-  // A clear night shows tonight's moon as it really is (full, half, crescent), not always a crescent.
-  $('nowIcon').textContent = icon === '🌙' ? moonPhase(placeTime(current.time, data)).icon : icon;
+  // A clear night shows tonight's moon as it really is (full, half, crescent). With the 3D sky
+  // the moon is in the sky itself, so this one is hidden (index.html): one moon, not two.
+  const moonAge = (time) => moonPhase(placeTime(time, data)).age;
+  $('nowIcon').innerHTML = draw(icon, { moonAge: moonAge(current.time), className: 'wx wx-hero' });
   $('nowTemp').textContent = formatTemperature(current.temperature_2m, unit);
   $('nowPlace').textContent = placeLabel(place);
   $('nowSummary').textContent = summarise(current, unit);
   $('nowRange').textContent = days[0] ? `H: ${formatTemperature(days[0].max, unit)}  L: ${formatTemperature(days[0].min, unit)}` : '';
   const outlook = rainOutlook(data.hourly, current.time);
-  $('outlook').textContent = `${outlook.next ? '☔' : '🌤️'} ${outlookText(outlook)}`;
+  $('outlook').innerHTML = `${draw(outlook.next ? '☔' : '🌤️')}<span>${esc(outlookText(outlook))}</span>`;
   // Times are the place's own local time, which may not be the viewer's.
   $('updated').textContent = current.time ? `Updated ${current.time.slice(11, 16)} ${data.timezone_abbreviation ?? ''} local time` : '';
 
   $('hourly').innerHTML = nextHours(data.hourly, current.time, 24).map((hour) => `
     <div class="hour" data-at="${esc(hour.time)}" tabindex="0" role="button" aria-pressed="false" aria-label="${esc(`${hour.label}: ${describeCode(hour.code, hour.isDay).text}, ${formatTemperature(hour.temperature, unit)}${hour.rainChance ? `, ${hour.rainChance}% chance of precipitation` : ''}. Show this hour in the sky`)}">
       <div class="h">${esc(hour.label)}</div>
-      <div class="i">${describeCode(hour.code, hour.isDay).icon}</div>
+      <div class="i">${draw(describeCode(hour.code, hour.isDay).icon, { moonAge: moonAge(hour.time) })}</div>
       <div class="t">${formatTemperature(hour.temperature, unit)}</div>
       <div class="r">${hour.rainChance ? `${hour.rainChance}%` : ''}</div>
       <div class="p">${formatPrecipitation(hour.precipitation)}</div>
@@ -250,7 +253,7 @@ function render() {
     <div class="day" data-at="${esc(day.date)}T13:00" tabindex="0" role="button" aria-pressed="false" aria-label="${esc(`${i === 0 ? 'Today' : day.weekday}: ${describeCode(day.code).text}, low ${formatTemperature(day.min, unit)}, high ${formatTemperature(day.max, unit)}${day.rainChance ? `, ${day.rainChance}% chance of precipitation` : ''}. Show this day's afternoon in the sky`)}">
       <span>${i === 0 ? 'Today' : esc(day.weekday)}${day.wind == null ? '' : `<small class="wind" title="Strongest wind${
         day.gusts == null ? '' : `, gusts to ${esc(formatWind(day.gusts, unit))}`}">${arrow(day.windDirection)} ${esc(formatWind(day.wind, unit))}</small>`}</span>
-      <span class="ic" title="${esc(describeCode(day.code).text)}">${describeCode(day.code).icon}${
+      <span class="ic" title="${esc(describeCode(day.code).text)}">${draw(describeCode(day.code).icon)}${
         day.rainChance ? `<small>${day.rainChance}%<span class="sr-only"> chance of precipitation</span></small>` : ''}${
         formatPrecipitation(day.precipitation) ? `<small class="mm">${formatPrecipitation(day.precipitation)}</small>` : ''}</span>
       <span class="range">
@@ -269,7 +272,7 @@ function render() {
   $('globeCaption').textContent = caption(place, data);
   if (globe) {
     $('mapCard').hidden = false;
-    globe.setPlace(place, `${icon} ${place.name} · ${formatTemperature(current.temperature_2m, unit)}`);
+    globe.setPlace(place, `${place.name} · ${formatTemperature(current.temperature_2m, unit)}`);
   }
   document.title = `${formatTemperature(current.temperature_2m, unit)} ${placeLabel(place)} — Weather Now`;
 }
@@ -311,7 +314,8 @@ function showHour(at, chosen) {
   preview = { at, chosen, conditions };
   const { icon, text } = describeCode(conditions.weather_code, conditions.is_day);
   const weekday = new Date(`${at}:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-  $('skyAt').innerHTML = `<span>${icon} The sky ${esc(weekday)} ${esc(at.slice(11, 16))}: ${esc(text)}, ${esc(formatTemperature(conditions.temperature_2m, unit))}</span><b>Now ✕</b>`;
+  const moonAge = moonPhase(placeTime(at, data)).age;
+  $('skyAt').innerHTML = `${draw(icon, { moonAge })}<span>${esc(weekday)} ${esc(at.slice(11, 16))} · ${esc(text)}, ${esc(formatTemperature(conditions.temperature_2m, unit))}</span><b>Back to now</b>`;
   $('skyAt').hidden = false;
   markPreview();
   paintSky();
@@ -366,9 +370,9 @@ function arrow(degrees) {
   return degrees == null ? '' : `<span class="arrow" style="transform:rotate(${Math.round(degrees) + 180}deg)" aria-hidden="true">↑</span>`;
 }
 
-/** One detail tile: a title, the figure, and an optional picture and note. */
-function tile(icon, title, value, note = '', picture = '') {
-  return `<article class="tile"><h3><span aria-hidden="true">${icon}</span> ${esc(title)}</h3>
+/** One detail tile: a title with its icon, the figure, and an optional picture and note. */
+function tile(icon, title, value, note = '', picture = '', moonAge) {
+  return `<article class="tile"><h3>${draw(icon, { moonAge })}<span>${esc(title)}</span></h3>
     <div class="value">${esc(value)}</div>${picture}${note ? `<p>${esc(note)}</p>` : ''}</article>`;
 }
 
@@ -439,7 +443,7 @@ function tiles(data, days, outlook, unit) {
   }
 
   const moon = moonPhase(placeTime(current.time, data));
-  out.push(tile(moon.icon, 'Moon', moon.name, `${moon.lit}% lit.`));
+  out.push(tile(moon.icon, 'Moon', moon.name, `${moon.lit}% lit.`, '', moon.age));
   return out.join('');
 }
 
@@ -559,10 +563,17 @@ import('./globe.js')
   .then((created) => { globe = created; render(); })
   .catch(() => {});
 
-// The 3D sky is an extra too: without WebGL the CSS gradient stays.
+// The 3D world is an extra too: without WebGL the CSS gradient stays. Its camera climbs as
+// the page scrolls, reaching the edge of space as the globe comes into view.
 import('./sky.js')
-  .then(({ createSky }) => { sky = createSky($('sky')); paintSky(); })
-  .catch(() => { $('sky').hidden = true; });
+  .then(({ createSky }) => {
+    sky = createSky($('sky'), {
+      flightEnd: () => ($('mapCard').hidden ? null : $('mapCard').getBoundingClientRect().top + scrollY - innerHeight * 0.15),
+    });
+    document.documentElement.classList.add('sky-3d');
+    paintSky();
+  })
+  .catch((err) => { console.warn(err); $('sky').hidden = true; });
 
 // Start with the last place, or Lahore on a first visit.
 show(state.place ?? { name: 'Lahore', admin1: 'Punjab', country_code: 'PK', latitude: 31.558, longitude: 74.35 })

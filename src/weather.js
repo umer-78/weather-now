@@ -313,7 +313,24 @@ export function placeFromReverse(body) {
 }
 
 export function placeLabel(place) {
-  return [place.name, place.admin1, place.country_code].filter(Boolean).join(', ');
+  const parts = [];
+  for (const part of [place.name, place.admin1, countryName(place.country_code)]) {
+    const text = String(part ?? '').trim();
+    if (text && !parts.some((p) => p.toLowerCase() === text.toLowerCase())) parts.push(text);
+  }
+  return parts.join(', ');
+}
+
+let regions;
+/** A country's name in English from its two-letter code ("JP" is Japan), or the code itself. */
+export function countryName(code) {
+  if (!code) return '';
+  try {
+    regions ??= new Intl.DisplayNames(['en'], { type: 'region' });
+    return regions.of(String(code).toUpperCase()) ?? code;
+  } catch {
+    return code;
+  }
 }
 
 /**
