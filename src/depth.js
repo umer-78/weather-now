@@ -1,8 +1,8 @@
-// The page's 3D layer, over the 3D sky: panels and tiles tilt towards the pointer
-// with a gold glint that follows it round their edge, a tile's contents sit at
-// different depths, the hour cards curve round like a carousel as they scroll (or
-// are dragged), the place and temperature float in depth with the pointer and the
-// scroll, and a gold line at the top tracks how far down the page you are.
+// The page's 3D layer, over the 3D world: the detail tiles tilt towards the pointer
+// and their contents sit at different depths, the hour cards curve round like a
+// carousel as they scroll (or are dragged), the place and temperature float in depth
+// with the pointer and the scroll, and a hairline at the top tracks how far down the
+// page you are.
 // A touch screen keeps the scroll-driven parts; reduced motion gets a still page.
 // Anything holding a map stays flat (data-flat), so a click lands where it looks.
 const root = document.documentElement;
@@ -24,7 +24,7 @@ function throttled(fn) {
 
 // ── Tilt and glint ──
 if (fine && !reduce) {
-  const TILT = { tile: 10, card: 2.4 }; // degrees at the very edge
+  const TILT = 7; // degrees at the very edge
   let active = null;
   const rest = (el) => {
     el.style.setProperty('--rx', '0deg');
@@ -32,14 +32,14 @@ if (fine && !reduce) {
     el.classList.remove('lit');
   };
   const move = throttled((e) => {
-    const el = e.target.closest?.('.tile, .card:not([data-flat])');
+    const el = e.target.closest?.('.tile');
     if (active && active !== el) rest(active);
     active = el;
     if (!el) return;
     const r = el.getBoundingClientRect();
     const x = clamp((e.clientX - r.left) / r.width, 0, 1);
     const y = clamp((e.clientY - r.top) / r.height, 0, 1);
-    const max = el.classList.contains('tile') ? TILT.tile : TILT.card;
+    const max = TILT;
     el.style.setProperty('--rx', `${((0.5 - y) * max).toFixed(2)}deg`);
     el.style.setProperty('--ry', `${((x - 0.5) * max).toFixed(2)}deg`);
     el.style.setProperty('--gx', `${(x * 100).toFixed(1)}%`);
@@ -61,8 +61,8 @@ if (strip && !reduce) {
       const r = card.getBoundingClientRect();
       // -1 at the left edge of the strip, 0 in the middle, 1 at the right edge
       const d = clamp((r.left + r.width / 2 - middle) / (box.width / 2), -1.4, 1.4);
-      card.style.setProperty('--cy', `${(-d * 30).toFixed(1)}deg`);
-      card.style.setProperty('--cz', `${(-Math.abs(d) * 46).toFixed(1)}px`);
+      card.style.setProperty('--cy', `${(-d * 22).toFixed(1)}deg`);
+      card.style.setProperty('--cz', `${(-Math.abs(d) * 40).toFixed(1)}px`);
       card.style.setProperty('--co', (1 - Math.max(0, Math.abs(d) - 0.75) * 0.9).toFixed(2));
     }
   });
@@ -87,7 +87,7 @@ if (strip && !reduce) {
   }
 }
 
-// ── The hero floats in depth; the gold line tracks the scroll ──
+// ── The hero floats in depth; the hairline tracks the scroll ──
 const hero = document.querySelector('.hero');
 const bar = document.createElement('div');
 bar.className = 'progress';
@@ -97,6 +97,8 @@ const scrolled = throttled(() => {
   const depth = Math.max(1, root.scrollHeight - innerHeight);
   bar.style.transform = `scaleX(${(scrollY / depth).toFixed(4)})`;
   if (!reduce && hero) root.style.setProperty('--hero-scroll', clamp(scrollY / innerHeight, 0, 1).toFixed(3));
+  // the world dims behind the forecast once you scroll past the opening view (index.html .scrim)
+  root.style.setProperty('--read', clamp((scrollY - innerHeight * 0.15) / (innerHeight * 0.5), 0, 1).toFixed(3));
 });
 addEventListener('scroll', scrolled, { passive: true });
 addEventListener('resize', scrolled);

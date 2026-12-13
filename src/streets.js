@@ -44,7 +44,7 @@ export async function createStreets(container, { onPick, onLeave }) {
       const bar = L.DomUtil.create('div', 'leaflet-bar streets-buttons');
       bar.innerHTML = `
         <a href="#" role="button" data-act="home" title="Back to the place shown" aria-label="Back to the place shown">◎</a>
-        <a href="#" role="button" data-act="globe" title="Back to the globe" aria-label="Back to the globe">🌐</a>`;
+        <a href="#" role="button" data-act="globe" title="Back to the globe" aria-label="Back to the globe"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5M12 3.5c-2.6 2.4-3.9 5.2-3.9 8.5s1.3 6.1 3.9 8.5"/></svg></a>`;
       L.DomEvent.disableClickPropagation(bar);
       bar.addEventListener('click', (e) => {
         const act = e.target.closest('[data-act]')?.dataset.act;
@@ -58,7 +58,7 @@ export async function createStreets(container, { onPick, onLeave }) {
   });
   new Buttons({ position: 'topright' }).addTo(map);
 
-  // The pin: the place's name and temperature over an orange dot, as on the globe.
+  // The pin: the place's name and temperature over a dot, as on the globe.
   const pin = L.marker([0, 0], {
     icon: L.divIcon({ className: 'streets-pin', html: '<div><span class="globe-tag"></span><i></i></div>', iconSize: null }),
     interactive: false,
