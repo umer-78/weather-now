@@ -15,6 +15,8 @@ const FAR_CLOUDS = 7; // the towering ones on the horizon
 const LIGHTS = 560;
 const DUST = 240;
 const POLES = 40;
+const TREES = 2600;
+const BIRDS = 9;
 const RAD = Math.PI / 180;
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -283,11 +285,23 @@ const LAND = {
   vertexShader: `
     varying vec3 vWorld;
     varying vec3 vNormal;
+    #ifdef TREE
+      varying vec3 vTint;
+      varying float vLocalY;
+    #endif
     void main() {
       #ifdef USE_INSTANCING
         mat4 m = modelMatrix * instanceMatrix;
       #else
         mat4 m = modelMatrix;
+      #endif
+      #ifdef TREE
+        vLocalY = position.y;
+        #ifdef USE_INSTANCING_COLOR
+          vTint = instanceColor;
+        #else
+          vTint = vec3(1.0);
+        #endif
       #endif
       vec4 w = m * vec4(position, 1.0);
       vWorld = w.xyz;
@@ -300,6 +314,10 @@ const LAND = {
     uniform vec2 shadowOffset;
     varying vec3 vWorld;
     varying vec3 vNormal;
+    #ifdef TREE
+      varying vec3 vTint;
+      varying float vLocalY;
+    #endif
     ${NOISE_GLSL}
     void main() {
       vec3 n = normalize(vNormal);
@@ -315,11 +333,25 @@ const LAND = {
         albedo = mix(grass, grass * vec3(1.25, 1.12, 0.78), smoothstep(0.35, 0.8, fields)); // dry grass and fields
         albedo = mix(albedo, grass * vec3(0.55, 0.62, 0.6), woods); // darker woods
         albedo *= (0.78 + 0.34 * a) * (0.92 + 0.14 * b);
+        // Close up the grass has texture: tufts, and streaks combed by the wind. Each scale
+        // fades out before it is too fine for the pixels to show, so nothing shimmers.
+        float px = length(fwidth(vWorld.xz));
+        float tufts = noise(vWorld.xz / 2.6) * 0.6 + noise(vWorld.xz / 1.1 + 7.0) * 0.4;
+        float combed = noise(vec2(vWorld.x / 1.5, vWorld.z / 8.0) + 3.0);
+        albedo *= mix(1.0, 0.78 + 0.44 * tufts * (0.7 + 0.6 * combed), 1.0 - smoothstep(0.3, 1.1, px));
+        albedo *= mix(1.0, 0.86 + 0.28 * noise(vWorld.xz / 14.0 - 5.0), 1.0 - smoothstep(2.5, 8.0, px));
         albedo = mix(albedo, rock, smoothstep(0.16, 0.42, slope + (h - 250.0) / 2600.0));
         float snowy = smoothstep(snowLine - 70.0, snowLine + 70.0, h + b * 140.0 - slope * 260.0);
         albedo = mix(albedo, snowColor, snowy);
         albedo *= 1.0 - wet * 0.35 * (1.0 - snowy);
       }
+      #ifdef TREE
+        // a crown of leaves: each tree its own green, darker inside and underneath, with
+        // clumps of foliage, and snow on top when it snows
+        float leaf = noise(vWorld.xz * 0.8 + vWorld.y * 0.6);
+        albedo *= vTint * mix(0.4, 1.1, smoothstep(-0.1, 1.7, vLocalY)) * mix(1.0, 0.8 + 0.4 * leaf, 1.0 - smoothstep(0.4, 1.4, length(fwidth(vWorld.xz))));
+        albedo = mix(albedo, snowColor * 0.92, smoothstep(snowLine - 70.0, snowLine + 70.0, h) * smoothstep(0.3, 0.8, n.y));
+      #endif
       // the shadows of the clouds, drifting with them
       float shade = smoothstep(0.45, 0.62, fbm((vWorld.xz + shadowOffset) / 1900.0)) * shadows;
       float sun = max(dot(n, sunDir), 0.0) * (1.0 - shade * 0.75);
@@ -371,7 +403,7 @@ const CUMULUS = {
       // soft light with a long fall into shadow, brighter tops under the open sky, a darker base
       vec3 light = normalize(mix(sunDir, vec3(0.0, 1.0, 0.0), soft * 0.8));
       vec3 c = mix(shade, lit, smoothstep(-0.5, 0.9, dot(n, light)));
-      c *= mix(0.8, 1.04, smoothstep(-0.6, 0.7, n.y));
+      c *= mix(0.74, 1.1, smoothstep(-0.6, 0.8, n.y));
       c *= mix(0.74, 1.0, smoothstep(0.1, 0.36, uv.y));
       // the sun behind a cloud lights its edges and shines through where it is thin
       vec3 view = normalize(vWorld - cameraPosition);
@@ -551,6 +583,109 @@ export function createScenery(scene, camera, renderer) {
   wires.frustumCulled = false;
   scene.add(land, road, poles, wires);
 
+  // ── Trees: hedgerows along the field edges, woods, and a few standing alone ──
+  const treeGeometry = new THREE.IcosahedronGeometry(1, 1);
+  treeGeometry.translate(0, 0.7, 0); // the crown's foot just below the ground
+  const trees = new THREE.InstancedMesh(treeGeometry, new THREE.ShaderMaterial({
+    ...LAND,
+    defines: { TREE: '' },
+    uniforms: { ...landUniforms, paint: { value: color('#34452b') }, painted: { value: 1 } },
+  }), TREES);
+  const grow = random(77); // their own random stream, so the clouds keep their places
+  const spread = (lo, hi) => lo + grow() * (hi - lo);
+  const up = new THREE.Vector3(0, 1, 0);
+  const turn = new THREE.Quaternion();
+  const tint = new THREE.Color();
+  let planted = 0;
+  const plant = (x, z, size) => {
+    if (planted >= TREES) return;
+    if (Math.abs(x - roadX(z)) < 24 || Math.hypot(x + 20, z - 60) < 900) return; // off the road, and far enough off to read as trees
+    const y = groundHeight(x, z);
+    const slope = Math.hypot(groundHeight(x + 8, z) - groundHeight(x - 8, z), groundHeight(x, z + 8) - groundHeight(x, z - 8)) / 16;
+    if (slope > 0.5 || y > 460) return; // not on cliffs or high ground
+    const r = size * spread(0.8, 1.25);
+    m4.compose(new THREE.Vector3(x, y - 0.4, z), turn.setFromAxisAngle(up, grow() * Math.PI * 2), new THREE.Vector3(r, size * spread(1.1, 1.7), r));
+    trees.setMatrixAt(planted, m4);
+    trees.setColorAt(planted, tint.setRGB(spread(0.82, 1.15), spread(0.88, 1.15), spread(0.75, 1.05)));
+    planted++;
+  };
+  for (let row = 0; row < 34; row++) {
+    const x0 = spread(-2800, 2800);
+    const z0 = spread(-6400, -700);
+    const angle = (grow() < 0.5 ? 0 : Math.PI / 2) + spread(-0.3, 0.3);
+    const length = spread(140, 640);
+    for (let s = 0; s < length; s += spread(5, 14)) {
+      if (grow() < 0.15) continue; // a gap in the hedge
+      plant(x0 + Math.cos(angle) * s + spread(-3, 3), z0 + Math.sin(angle) * s + spread(-3, 3), spread(2.6, 6.4));
+    }
+  }
+  for (let wood = 0; wood < 28; wood++) {
+    const cx = spread(-3400, 3400);
+    const cz = spread(-7500, -320);
+    const radius = spread(60, 240);
+    for (let i = 0, n = Math.round(radius * 0.26); i < n; i++) {
+      const a = grow() * Math.PI * 2;
+      const d = Math.sqrt(grow()) * radius;
+      plant(cx + Math.cos(a) * d, cz + Math.sin(a) * d, spread(4, 7.5));
+    }
+  }
+  for (let i = 0; i < 30; i++) plant(spread(-2000, 2000), spread(-2400, -900), spread(4.5, 7.5));
+  trees.count = planted;
+  trees.instanceMatrix.needsUpdate = true;
+  trees.instanceColor.needsUpdate = true;
+  trees.frustumCulled = false;
+  scene.add(trees);
+
+  // ── A few birds crossing the sky by day, now and then ──
+  const birdPositions = new Float32Array(BIRDS * 18 * 3);
+  const birdGeometry = new THREE.BufferGeometry();
+  birdGeometry.setAttribute('position', new THREE.BufferAttribute(birdPositions, 3));
+  const birds = new THREE.Mesh(birdGeometry, new THREE.MeshBasicMaterial({
+    color: 0x1f232a, side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: false, fog: true, toneMapped: false,
+  }));
+  birds.frustumCulled = false;
+  birds.visible = false;
+  scene.add(birds);
+  const eye = groundHeight(0, 0) + 10; // where the camera stands before it lifts off
+  const flightFrom = new THREE.Vector3(-150, eye + 24, -70);
+  const flightTo = new THREE.Vector3(400, eye + 120, -760);
+  const heading = new THREE.Vector3(flightTo.x - flightFrom.x, 0, flightTo.z - flightFrom.z).normalize();
+  const wingward = new THREE.Vector3(-heading.z, 0, heading.x);
+  const flock = Array.from({ length: BIRDS }, (_, i) => {
+    const rank = Math.ceil(i / 2);
+    const side = i % 2 ? 1 : -1;
+    return { back: rank * spread(7, 10), across: side * rank * spread(5.5, 8), lift: spread(-2.5, 2.5), phase: grow() * 6.28, rate: spread(6.5, 8.5), span: spread(2.8, 3.4) };
+  });
+  const bird = new THREE.Vector3();
+  const corners = Array.from({ length: 7 }, () => new THREE.Vector3());
+  function flyBirds(t, opacity) {
+    birds.material.opacity = opacity;
+    birds.visible = opacity > 0.01;
+    if (!birds.visible) return;
+    const p = ((t / 75) % 1) * 1.5 - 0.15; // across in about fifty seconds, then a pause
+    let k = 0;
+    for (const b of flock) {
+      bird.lerpVectors(flightFrom, flightTo, p).addScaledVector(heading, -b.back).addScaledVector(wingward, b.across);
+      bird.y += b.lift + Math.sin(t * 0.6 + b.phase) * 0.8;
+      const flapping = smooth(-0.3, 0.3, Math.sin(t * 0.45 + b.phase));
+      const f = lerp(0.15, Math.sin(t * b.rate + b.phase), flapping);
+      const s = b.span;
+      const c = 0.24 * s;
+      const [s1, s2, e, e2, tip] = corners;
+      s1.copy(bird).addScaledVector(heading, c * 0.5);
+      s2.copy(bird).addScaledVector(heading, -c * 0.5);
+      for (const side of [-1, 1]) {
+        e.copy(bird).addScaledVector(wingward, side * 0.26 * s);
+        e.y += 0.07 * s + 0.16 * s * f;
+        e2.copy(e).addScaledVector(heading, -c * 0.55);
+        tip.copy(bird).addScaledVector(wingward, side * 0.52 * s).addScaledVector(heading, -c * 0.35);
+        tip.y += -0.02 * s + 0.36 * s * f;
+        for (const v of [s1, s2, e2, s1, e2, e, e, e2, tip]) { birdPositions[k++] = v.x; birdPositions[k++] = v.y; birdPositions[k++] = v.z; }
+      }
+    }
+    birdGeometry.attributes.position.needsUpdate = true;
+  }
+
   // Town lights in the low ground, for the night.
   const lightPositions = [];
   const lightColors = [];
@@ -661,7 +796,7 @@ export function createScenery(scene, camera, renderer) {
   overlay.add(glare, flare, ...ghosts);
 
   // ── What to show, eased towards ──
-  const want = { cover: 0.2, flare: 1, lights: 0, dust: 0, meteors: 0, snowLine: 1500, wet: 0, glow: 1, sea: 0.4, sun: 2.5, sky: 0.55, soft: 0 };
+  const want = { cover: 0.2, flare: 1, lights: 0, dust: 0, meteors: 0, birds: 0, snowLine: 1500, wet: 0, glow: 1, sea: 0.4, sun: 2.5, sky: 0.55, soft: 0 };
   const now = { ...want };
   const pal = { lit: color('#fff'), shade: color('#9fb0c8'), rim: color('#fff6e2'), sun: color('#fff1dc'), sky: color('#9dbbe2'), grass: color(LOOKS.day.grass), rock: color(LOOKS.day.rock) };
   const target = { lit: color('#fff'), shade: color('#9fb0c8'), rim: color('#fff6e2'), sun: color('#fff1dc'), sky: color('#9dbbe2'), grass: color(LOOKS.day.grass), rock: color(LOOKS.day.rock) };
@@ -715,6 +850,7 @@ export function createScenery(scene, camera, renderer) {
       want.flare = clearish && !night ? clamp01(1 - mood.clouds * 1.25) : 0;
       want.lights = night ? 1 : golden ? clamp01((dusk - 0.2) * 2) : 0;
       want.dust = clearish && !night ? 1 : 0;
+      want.birds = clearish && !night && !reduce && (!golden || dusk < 0.5) ? 1 : 0;
       want.meteors = night && clearish && mood.clouds < 0.6 ? 1 : 0;
       want.glow = night ? 0.5 : covered ? 0.35 : 1;
       want.snowLine = mood.snow ? -500 : mood.frost > 0.6 ? 250 : lerp(1500, 900, mood.frost);
@@ -797,6 +933,7 @@ export function createScenery(scene, camera, renderer) {
       lights.material.opacity = now.lights * (1 - fog * 0.85);
       lights.visible = lights.material.opacity > 0.01;
       dust.material.opacity = now.dust * 0.32 * (1 - space);
+      flyBirds(t, now.birds * (1 - smooth(eye + 60, eye + 260, camY)));
       dust.visible = dust.material.opacity > 0.01;
       if (dust.visible) {
         // the specks stay put in the air and are carried round the camera as it moves

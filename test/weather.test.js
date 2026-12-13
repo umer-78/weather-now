@@ -158,8 +158,12 @@ test('the forecast URL asks for everything the page renders', () => {
 });
 
 test('place labels skip missing parts', () => {
-  assert.equal(placeLabel({ name: 'Lahore', admin1: 'Punjab', country_code: 'PK' }), 'Lahore, Punjab, PK');
-  assert.equal(placeLabel({ name: 'Singapore', country_code: 'SG' }), 'Singapore, SG');
+  assert.equal(placeLabel({ name: 'Lahore', admin1: 'Punjab', country_code: 'PK' }), 'Lahore, Punjab, Pakistan');
+  // each part once, so a city that is also its region or its country is not repeated
+  assert.equal(placeLabel({ name: 'Tokyo', admin1: 'Tokyo', country_code: 'JP' }), 'Tokyo, Japan');
+  assert.equal(placeLabel({ name: 'Singapore', country_code: 'SG' }), 'Singapore');
+  assert.equal(placeLabel({ name: 'Somewhere', country_code: 'XX' }), 'Somewhere, XX');
+  assert.equal(placeLabel({ name: '51.50, -0.12' }), '51.50, -0.12');
 });
 
 test('dew point matches reference values', () => {
