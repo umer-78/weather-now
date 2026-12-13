@@ -19,10 +19,10 @@ import { createStreets } from './streets.js';
 const ATLAS = 'https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/';
 const PALETTE = {
   light: { ocean: '#cfe6f5', land: '#fbfcfd', border: '#aebccc', grid: 'rgba(2, 132, 199, 0.16)' },
-  // Night indigo and sakura pink, to sit in the page's anime design.
-  dark: { ocean: '#0b1440', land: '#2a3a78', border: 'rgba(255, 143, 199, 0.7)', grid: 'rgba(127, 224, 255, 0.12)' },
+  // The Earth as it looks from space at night on a chart: deep ocean, slate land, fine borders.
+  dark: { ocean: '#07122a', land: '#1d2b47', border: 'rgba(205, 220, 255, 0.34)', grid: 'rgba(170, 196, 255, 0.07)' },
 };
-const MARKER = 0xd6b46c;
+const MARKER = 0xffe2b0;
 const TILT_LIMIT = 1.3; // radians; keeps the poles from flipping over
 const ZOOM_MAX = 12;
 const SHARP_FROM = 1.6; // zoom from which the view in front is repainted at screen resolution
@@ -81,8 +81,8 @@ export async function createGlobe(container, { onPick }) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-  scene.add(new THREE.AmbientLight(0xffffff, 2.1));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.7));
+  const sun = new THREE.DirectionalLight(0xfff4e6, 2.2);
   sun.position.set(-3, 2, 4);
   scene.add(sun);
 
@@ -90,6 +90,26 @@ export async function createGlobe(container, { onPick }) {
   const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), material);
   globe.rotation.set(0.35, 0, 0);
   scene.add(globe);
+  // A thin glow of air round the rim, as the Earth looks from space. It does not turn
+  // with the globe, and nothing on it can be clicked.
+  const air = new THREE.Mesh(new THREE.SphereGeometry(1.1, 64, 48), new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.BackSide,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `varying float vFacing;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vFacing = -dot(normalize(normalMatrix * normal), normalize(-mv.xyz));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying float vFacing;
+      void main() {
+        float glow = pow(smoothstep(0.0, 0.42, vFacing), 3.0) * 0.55;
+        gl_FragColor = vec4(vec3(0.42, 0.64, 1.0) * glow, glow);
+      }`,
+  }));
+  scene.add(air);
 
   const marker = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.03, 0.042, 48),
