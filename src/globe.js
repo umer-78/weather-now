@@ -12,7 +12,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.min.js';
 import { geoEquirectangular, geoGraticule, geoGraticule10, geoPath } from 'https://cdn.jsdelivr.net/npm/d3-geo@3.1.1/+esm';
 import { feature, mesh } from 'https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/+esm';
-import { toSphere, fromSphere, facing, viewSpan, patchFrame } from './geo.js';
+import { toSphere, fromSphere, facing, viewSpan, patchFrame, subsolarPoint } from './geo.js';
 import { CITIES } from './cities.js';
 import { createStreets } from './streets.js';
 
@@ -86,10 +86,27 @@ export async function createGlobe(container, { onPick }) {
   sun.position.set(-3, 2, 4);
   scene.add(sun);
 
+  // Night lies across the globe where it is night now: the side away from the sun is
+  // dimmed, with a soft band of dusk between. The sun's place is worked out each frame.
+  const sunView = { value: new THREE.Vector3(0, 0, 1) };
+  const nightfall = (shader) => {
+    shader.uniforms.sunView = sunView;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 sunView;')
+      .replace('#include <opaque_fragment>',
+        'outgoingLight *= mix(0.32, 1.0, smoothstep(-0.16, 0.08, dot(normal, sunView)));\n#include <opaque_fragment>');
+  };
   const material = new THREE.MeshLambertMaterial({ map: texture });
+  material.onBeforeCompile = nightfall;
   const globe = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), material);
   globe.rotation.set(0.35, 0, 0);
   scene.add(globe);
+  function placeSun() {
+    const { lat, lon } = subsolarPoint(new Date());
+    const p = toSphere(lat, lon);
+    camera.updateMatrixWorld();
+    sunView.value.set(p.x, p.y, p.z).applyQuaternion(globe.quaternion).transformDirection(camera.matrixWorldInverse);
+  }
   // A thin glow of air round the rim, as the Earth looks from space. It does not turn
   // with the globe, and nothing on it can be clicked.
   const air = new THREE.Mesh(new THREE.SphereGeometry(1.1, 64, 48), new THREE.ShaderMaterial({
@@ -213,6 +230,7 @@ export async function createGlobe(container, { onPick }) {
       frame.phiStart, frame.phiLength, frame.thetaStart, frame.thetaLength);
     dropPatch();
     patch = new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ map: sharp, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    patch.material.onBeforeCompile = nightfall;
     globe.add(patch);
     wake();
   }
@@ -289,6 +307,7 @@ export async function createGlobe(container, { onPick }) {
       ring.scale.setScalar(1.4);
       ring.material.opacity = 0.6;
     }
+    placeSun();
     renderer.render(scene, camera);
     labels();
     if (wasMoving && !moving) sharpenSoon(); // the view has settled: paint it sharp

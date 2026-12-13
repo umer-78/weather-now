@@ -9,9 +9,11 @@
 
 **Live:** https://umer-78.github.io/weather-now/
 
-Current conditions, the next 24 hours, a 10-day forecast and air quality, from
-[Open-Meteo](https://open-meteo.com/) — which needs no API key and no sign-up.
-No framework, no build step, no tracking.
+Live weather in a 3D world. The page opens on a field under the sky as it is at
+that place now; scroll, and the camera lifts off, climbs through the clouds and
+out into space, where the globe floats. Current conditions, the next 24 hours, a
+10-day forecast and air quality, from [Open-Meteo](https://open-meteo.com/),
+which needs no API key and no sign-up. No framework, no build step, no tracking.
 
 ![Screenshot](docs/screenshot.jpg)
 
@@ -19,14 +21,19 @@ No framework, no build step, no tracking.
 
 ## Features
 
-- **A real 3D sky, as it looks there now, seen through a window.** Behind the
-  page is the sky over the place on screen, drawn with three.js's physically
+- **A 3D world you fly through.** Behind the page is a landscape made in code:
+  fields, hedgerows and woods, a road strung with power lines, hills and hazy
+  mountains, with birds crossing on a fine day and town lights at night. Clouds
+  stand in the air with real depth and cast moving shadows on the land. As you
+  scroll, the camera flies up through them, over a sea of cloud and into space,
+  where the world map waits; with reduced motion it stays still.
+- **The real sky over the place on screen**, drawn with three.js's physically
   based model of sunlight in the air. The sun stands at its real height for
   that latitude, date and minute and crosses the view as the day goes on, then
   sinks through a long dusk; the moon rises and sets on its own hours in its
-  real phase, among the stars. Sunlit clouds thicken with the cloud cover and
-  drift with the real wind, pushed on by its gusts; a full deck turns grey and
-  darker under rain. Rain falls as hard as it is falling there, leans with the
+  real phase, among the stars (one moon: the sky's own). Sunlit clouds thicken
+  with the cloud cover and drift with the real wind; under rain they spread into
+  a low grey layer. Rain falls as hard as it is falling there, leans with the
   wind, and beads and runs down the glass; snow drifts and settles on the
   hills; storms throw forked lightning; mist hangs over the hills when
   visibility drops. The temperature shows too: a hot day hazes and shimmers, a
@@ -35,10 +42,11 @@ No framework, no build step, no tracking.
 - **Any hour in the sky.** Point at an hour of the next 24, or a day of the ten
   (or tap it), and the sky shows that hour: the sun where it will be, and the
   clouds, rain, wind and warmth forecast. Esc or "Now" comes back.
-- **Designed like the [portfolio](https://umer-78.github.io/)**: obsidian, ivory
-  and champagne gold, glass panels and film grain, set in Inter: a clean sans
-  close to the San Francisco font of Apple's weather app, with a thin, large
-  temperature
+- **Quiet, editorial design**: set in Inter with a thin, large temperature, a
+  letterbox title as the page opens, line icons drawn for every kind of weather
+  and every phase of the moon (no emoji), and the text on a soft shade over the
+  3D world rather than in boxes. Places read the way people say them: "Tokyo,
+  Japan", not "Tokyo, Tokyo, JP"
 - City search with disambiguation (three Lahores? pick the right one), typed
   coordinates (`31.56, 74.35`), and "use my location" through the browser's
   geolocation — high accuracy, named with the town it found, and a warning when
@@ -56,13 +64,14 @@ No framework, no build step, no tracking.
   buttons or keys, and it stays sharp — once zoomed, the part of the world in view
   is redrawn at screen resolution. Keep zooming and it becomes an OpenStreetMap
   street map, down to single houses with every town's and street's name; zoom
-  back out, or press 🌐, for the globe. Click anywhere, or on a city's name, for
+  back out, or press the globe button, for the globe. Night lies across the
+  globe where it is night now, with a soft band of dusk. Click anywhere, or on a city's name, for
   the weather there, named down to the street. The pin shows the place and its
   temperature, the caption the exact coordinates and the elevation the forecast
   was made for
 - Stays current: an open tab reloads once its data is 15 minutes old, and shows when it was updated
 - °C / °F toggle (wind and visibility follow: km/h or mph, km or miles), remembered along with your last place
-- Light and dark theme, and a layout that works on a phone
+- A layout that works on a phone
 
 ## What is tested
 
@@ -70,7 +79,7 @@ No framework, no build step, no tracking.
 Node's runner:
 
 ```bash
-node --test      # 47 tests
+node --test      # 59 tests
 ```
 
 Covering the WMO weather-code table, temperature conversion and rounding,
@@ -81,7 +90,9 @@ amounts, range bars on a shared scale, wind in km/h or mph, the rain check (toda
 or tomorrow, rain or snow), air-quality bands, the moon's phase against known new
 and full moons, the pressure trend, which sky to draw for each kind of weather
 (clouds, rain, mist, night and golden hour from the measured amounts), typed coordinates,
-naming a spot from OpenStreetMap at the map's zoom, the globe maths (a click
+naming a spot from OpenStreetMap at the map's zoom, place names (each part once,
+the country in full), a drawing for every weather icon and the moon's lit side
+for each phase, where the sun is overhead at the solstices and equinoxes, the globe maths (a click
 maps back to the same coordinates, turning brings a place to face you, and the
 sharp zoomed-in view lines up with the globe, across the date line too), and —
 the one that
@@ -107,11 +118,13 @@ python3 -m http.server 8080
   [Nominatim](https://nominatim.org/) for the town's name, and nowhere else.
   Names for spots clicked on the map come from Nominatim too, at most one
   lookup a second as its usage policy asks.
-- The sky (`src/sky.js`) renders at a capped resolution, steps down on devices
+- The 3D world is `src/scenery.js` (land, trees, clouds, birds) under the sky in
+  `src/sky.js`, which also flies the camera. It renders at a capped resolution, steps down on devices
   that cannot keep up, pauses when the tab is hidden and holds still for reduced
   motion; `src/mood.js` decides what it shows, and is tested.
 - The font is Inter (SIL Open Font License, `assets/fonts`), served with the page.
-- The street map is OpenStreetMap's own map, drawn with [Leaflet](https://leafletjs.com/)
+- The street map is OpenStreetMap data in [CARTO](https://carto.com/)'s dark style,
+  with place names in Latin script, drawn with [Leaflet](https://leafletjs.com/)
   and loaded only when you first zoom in that far. Air quality comes from
   Open-Meteo's air-quality service; if it does not answer, the page leaves that
   tile out.
@@ -128,7 +141,7 @@ python3 -m http.server 8080
   cancels the request still loading (`AbortController`).
 - **Content-Security-Policy:** scripts only from the site, the pinned jsDelivr
   CDN and the hash-pinned import map (no inline scripts or handlers); network
-  access only to Open-Meteo, OpenStreetMap and the CDN. `test/page.test.js`
+  access only to Open-Meteo, OpenStreetMap, CARTO's map tiles and the CDN. `test/page.test.js`
   keeps the policy, the import-map hash and the hosts in step.
 - The hourly strip and the ten days work from the keyboard: Tab to an hour or a
   day, Enter or Space to show it in the sky, Esc to come back to now.

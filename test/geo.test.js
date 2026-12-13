@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  toSphere, fromSphere, facing, coordinateLabel, parseCoordinates, viewSpan, patchFrame,
+  toSphere, fromSphere, facing, coordinateLabel, parseCoordinates, viewSpan, patchFrame, subsolarPoint,
 } from '../src/geo.js';
 
 const PLACES = [[31.56, 74.35], [51.51, -0.13], [-33.87, 151.21], [40.71, -74.01], [0, 0], [-54.8, -68.3], [64.14, -21.94], [0, 179.9], [0, -179.9]];
@@ -83,4 +83,19 @@ test('the sharp patch lines up with the globe: a place is drawn where the sphere
       assert.ok(Math.abs(back.lat - lat) < 1e-9 && Math.abs(back.lon - lon) < 1e-9, `${back.lat}, ${back.lon} vs ${lat}, ${lon}`);
     }
   }
+});
+
+test('the sun is overhead where it should be: the tropics at the solstices, the equator at the equinox', () => {
+  const near = (a, b, within, what) => assert.ok(Math.abs(a - b) <= within, `${what}: ${a} is not within ${within} of ${b}`);
+  const june = subsolarPoint(new Date('2026-06-21T12:00:00Z'));
+  near(june.lat, 23.44, 0.3, 'June solstice latitude');
+  near(june.lon, 0, 1.5, 'noon at Greenwich');
+  const december = subsolarPoint(new Date('2026-12-21T12:00:00Z'));
+  near(december.lat, -23.44, 0.3, 'December solstice latitude');
+  const march = subsolarPoint(new Date('2026-03-20T18:00:00Z'));
+  near(march.lat, 0, 0.5, 'March equinox latitude');
+  near(march.lon, -88.1, 1.5, 'six hours later, a quarter of the way round to the west');
+  const midnight = subsolarPoint(new Date('2026-09-01T00:00:00Z'));
+  near(Math.abs(midnight.lon), 180, 1.5, 'midnight at Greenwich');
+  assert.ok(midnight.lon >= -180 && midnight.lon < 180);
 });
