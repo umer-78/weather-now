@@ -171,6 +171,7 @@ export async function createGlobe(container, { onPick }) {
   let lost = false;
   let shown = null;
   let wasMoving = false;
+  let closestSince = 0; // when the globe settled at its closest zoom, or 0 while it is not there
 
   // ── The sharp view: the stretch of the world in front, painted at screen resolution ──
   let fine = 'coarse';
@@ -294,6 +295,8 @@ export async function createGlobe(container, { onPick }) {
     globe.rotation.y += (target.y - globe.rotation.y) * ease;
     zoom.now += (zoom.target - zoom.now) * ease;
     if (Math.abs(zoom.target - zoom.now) < 1e-3) zoom.now = zoom.target;
+    if (zoom.now < ZOOM_MAX) closestSince = 0;
+    else if (!closestSince) closestSince = performance.now();
     camera.zoom = zoom.now;
     camera.updateProjectionMatrix();
     marker.scale.setScalar(1 / zoom.now); // the same size on screen however far in
@@ -416,7 +419,12 @@ export async function createGlobe(container, { onPick }) {
 
   /** Zoom by a factor; zooming in at a point turns the globe so that point stays put. False at the limit. */
   function zoomBy(factor, at) {
-    if (factor > 1 && zoom.target >= ZOOM_MAX - 1e-6) return deeper(at);
+    if (factor > 1 && zoom.target >= ZOOM_MAX - 1e-6) {
+      // One quick spin of the wheel would otherwise rush past the closest view of the globe
+      // into the street map: hand over only on a further zoom once the globe has rested there.
+      if (!closestSince || performance.now() - closestSince < 450) { wake(); return true; }
+      return deeper(at);
+    }
     const next = clamp(zoom.target * factor, 1, ZOOM_MAX);
     if (Math.abs(next - zoom.target) < 1e-6) return false;
     const spot = next > zoom.target && at ? surfaceAt(...at) : null;
