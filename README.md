@@ -123,8 +123,10 @@ python3 -m http.server 8080
   that cannot keep up, pauses when the tab is hidden and holds still for reduced
   motion; `src/mood.js` decides what it shows, and is tested.
 - The font is Inter (SIL Open Font License, `assets/fonts`), served with the page.
-- The street map is OpenStreetMap data in [CARTO](https://carto.com/)'s dark style,
-  with place names in Latin script, drawn with [Leaflet](https://leafletjs.com/)
+- The street map is [Esri](https://www.esri.com/)'s free basemaps, which need no
+  API key or account: a satellite view with roads and place names over it, or a
+  street map (the layers button switches, and the page remembers the choice), named
+  in English in most of the world, drawn with [Leaflet](https://leafletjs.com/)
   and loaded only when you first zoom in that far. Air quality comes from
   Open-Meteo's air-quality service; if it does not answer, the page leaves that
   tile out.
@@ -141,7 +143,7 @@ python3 -m http.server 8080
   cancels the request still loading (`AbortController`).
 - **Content-Security-Policy:** scripts only from the site, the pinned jsDelivr
   CDN and the hash-pinned import map (no inline scripts or handlers); network
-  access only to Open-Meteo, OpenStreetMap, CARTO's map tiles and the CDN. `test/page.test.js`
+  access only to Open-Meteo, OpenStreetMap, Esri's map tiles and the CDN. `test/page.test.js`
   keeps the policy, the import-map hash and the hosts in step.
 - The hourly strip and the ten days work from the keyboard: Tab to an hour or a
   day, Enter or Space to show it in the sky, Esc to come back to now.
