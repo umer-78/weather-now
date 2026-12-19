@@ -161,7 +161,7 @@
     /* no forecast yet: no empty band between the search and the footer */
     main:has(> :not([hidden])) { padding-bottom: 80px; }
     main > * { min-width: 0; } /* a long strip scrolls inside its section instead of widening the page */
-    .card { position: relative; isolation: isolate; padding: clamp(26px, 4vw, 52px) clamp(22px, 4vw, 56px); border-radius: 36px; transform-origin: 50% 70%;
+    .card { position: relative; isolation: isolate; scroll-margin-top: 72px; /* the bar is fixed: a link lands below it */ padding: clamp(26px, 4vw, 52px) clamp(22px, 4vw, 56px); border-radius: 36px; transform-origin: 50% 70%;
       transform: perspective(1400px) translate3d(0, var(--ey, 0px), var(--ez, 0px)) rotateX(var(--ex, 0deg));
       transition: transform 1.2s var(--ease), opacity 1.2s var(--ease); }
     .kicker { color: var(--text-secondary); }
@@ -250,7 +250,9 @@
     #mapCard::before { content: none; }
     #mapCard .kicker { justify-content: center; }
     #mapCard .desc { margin-inline: auto; }
-    .globe { position: relative; width: 100vw; margin: 8px 0 0 calc(50% - 50vw); height: clamp(440px, 86vh, 960px); cursor: grab; touch-action: pan-y; user-select: none;
+    /* The map and its heading fit in the window under the bar, so the whole globe and its buttons
+       are in view at once; on a narrow screen the globe is as wide as the screen, so the box is no taller. */
+    .globe { position: relative; width: 100vw; margin: 8px 0 0 calc(50% - 50vw); height: clamp(380px, min(calc(100svh - 240px), calc(100vw + 140px)), 960px); cursor: grab; touch-action: pan-y; user-select: none;
       background: radial-gradient(closest-side, rgba(90, 140, 255, 0.1), rgba(90, 140, 255, 0.03) 70%, transparent); }
     .globe:active { cursor: grabbing; }
     .globe canvas { display: block; width: 100%; height: 100%; }
@@ -261,7 +263,8 @@
     .globe-tag { padding: 6px 13px; border-radius: 999px; font: 500 13px/1.3 var(--sans); background: var(--glass-strong); color: var(--ivory); border: 1px solid rgba(255, 255, 255, 0.4); box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.7); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-variant-numeric: tabular-nums; }
     .globe-city { display: flex; align-items: center; gap: 6px; margin: -8px 0 0 -3px; line-height: 16px; font: 500 11.5px var(--sans); letter-spacing: 0.02em; color: rgba(235, 240, 255, 0.86); text-shadow: 0 0 4px #000, 0 0 2px #000; }
     .globe-city::before { content: ""; flex: none; width: 4px; height: 4px; border-radius: 50%; background: var(--ivory); box-shadow: 0 0 6px rgba(255, 255, 255, 0.8); }
-    .globe-controls { position: absolute; top: 16px; right: var(--gutter); display: flex; flex-direction: column; gap: 8px; }
+    /* halfway down the globe's edge, so they are in view whenever the globe is, never under the bar */
+    .globe-controls { position: absolute; top: 50%; transform: translateY(-50%); right: var(--gutter); display: flex; flex-direction: column; gap: 8px; }
     .globe-controls button { width: 40px; height: 40px; padding: 0; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--glass); color: var(--ivory); font: 300 18px/1 var(--sans); cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: border-color 0.3s, background 0.3s; }
     .globe-controls button:hover { border-color: rgba(255, 255, 255, 0.6); background: rgba(255, 255, 255, 0.08); }
     .globe.deep > canvas, .globe.deep > .globe-labels, .globe.deep > .globe-controls { visibility: hidden; }
@@ -275,6 +278,8 @@
     .streets .leaflet-bar a:hover { background: rgba(30, 36, 52, 0.9); color: #fff; }
     .streets .leaflet-bar a.leaflet-disabled { background: var(--glass-strong); color: var(--faint); }
     .streets .leaflet-right { right: calc(var(--gutter) - 10px); }
+    .streets .leaflet-top.leaflet-right { top: 50%; transform: translateY(-50%); }
+    .streets .leaflet-top.leaflet-right .leaflet-control { margin-top: 0; }
     .streets .leaflet-control-attribution { background: rgba(5, 7, 13, 0.7); color: var(--muted); }
     .streets .leaflet-control-attribution a { color: var(--ivory); }
     .streets .leaflet-control-scale-line { background: rgba(5, 7, 13, 0.6); color: var(--text); border-color: var(--line-strong); }
