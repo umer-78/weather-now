@@ -32,3 +32,11 @@ test('every host the code fetches from is in connect-src', () => {
     assert.ok(connect.includes(`https://${host}`), `${host} is allowed`);
   }
 });
+
+test('the street map tiles need no key and are allowed by img-src', () => {
+  const streets = readFileSync(new URL('../src/streets.js', import.meta.url), 'utf8');
+  const tiles = streets.match(/const TILES = '([^']+)'/)?.[1] ?? '';
+  assert.ok(!/key|token/i.test(tiles), 'no API key in the tile address');
+  const images = csp.split(';').find((d) => d.trim().startsWith('img-src ')) ?? '';
+  assert.ok(images.split(/\s+/).includes(new URL(tiles.replace(/[{}]/g, '')).origin), `${tiles} is allowed`);
+});
