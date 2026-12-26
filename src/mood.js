@@ -55,6 +55,27 @@ export function hourConditions(hourly, index) {
   };
 }
 
+const between = (a, b, f) => (Number.isFinite(a) && Number.isFinite(b) ? a + (b - a) * f : a ?? b);
+
+/** The conditions `x` hours into the forecast, between two of its hours when `x` is not whole, so
+ *  the sun moves by the minute and the clouds thicken gradually as a day is played through. */
+export function conditionsAt(hourly, x, daily) {
+  const last = (hourly?.time?.length ?? 0) - 1;
+  if (last < 0) return null;
+  const at = Math.max(0, Math.min(last, x));
+  const i = Math.floor(at);
+  const f = at - i;
+  const a = hourConditions(hourly, i);
+  if (f < 0.01 || i === last) return a;
+  const b = hourConditions(hourly, i + 1);
+  const out = { ...(f < 0.5 ? a : b) };
+  for (const key of ['temperature_2m', 'relative_humidity_2m', 'cloud_cover', 'precipitation', 'visibility', 'wind_speed_10m', 'wind_gusts_10m']) out[key] = between(a[key], b[key], f);
+  out.time = new Date(Date.parse(`${a.time}:00Z`) + Math.round(f * 60) * 60000).toISOString().slice(0, 16);
+  const { sunrise, sunset } = sunTimes(daily, out.time);
+  if (sunrise && sunset) out.is_day = sunProgress(out.time, sunrise, sunset) == null ? 0 : 1;
+  return out;
+}
+
 /** Sunrise and sunset on the day of a local time, from Open-Meteo's daily block. */
 export function sunTimes(daily, time) {
   const i = Math.max(0, daily?.time?.indexOf(String(time).slice(0, 10)) ?? 0);

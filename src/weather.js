@@ -209,7 +209,7 @@ export function forecastQuery(latitude, longitude, timezone = 'auto') {
   return `${FORECAST_URL}?${new URLSearchParams({
     latitude, longitude, timezone,
     current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day,precipitation,cloud_cover,pressure_msl,visibility',
-    hourly: 'temperature_2m,relative_humidity_2m,weather_code,precipitation_probability,precipitation,is_day,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl',
+    hourly: 'temperature_2m,apparent_temperature,uv_index,relative_humidity_2m,weather_code,precipitation_probability,precipitation,is_day,cloud_cover,visibility,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant',
     forecast_days: '10',
   })}`;
@@ -218,7 +218,25 @@ export function forecastQuery(latitude, longitude, timezone = 'auto') {
 export const AIR_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 
 export function airQuery(latitude, longitude) {
-  return `${AIR_URL}?${new URLSearchParams({ latitude, longitude, timezone: 'auto', current: 'us_aqi,pm2_5,pm10' })}`;
+  return `${AIR_URL}?${new URLSearchParams({ latitude, longitude, timezone: 'auto', current: 'us_aqi,pm2_5,pm10', hourly: 'us_aqi', forecast_days: '4' })}`;
+}
+
+/** The sky over several places in one request: Open-Meteo answers with one block per place, in order. */
+export function skiesQuery(places) {
+  return `${FORECAST_URL}?${new URLSearchParams({
+    latitude: places.map((p) => p.latitude).join(','), longitude: places.map((p) => p.longitude).join(','),
+    timezone: 'auto', current: 'temperature_2m,weather_code,is_day,cloud_cover',
+  })}`;
+}
+
+/** Those answers beside their places; a place without a usable answer is left out. One place comes back bare, not in a list. */
+export function skiesFromResponse(places, body) {
+  const list = Array.isArray(body) ? body : [body];
+  return places.map((place, i) => {
+    const c = list[i]?.current;
+    if (!c || !Number.isFinite(c.temperature_2m)) return null;
+    return { place, temperature: c.temperature_2m, code: c.weather_code, isDay: c.is_day, clouds: c.cloud_cover, offset: list[i].utc_offset_seconds ?? 0 };
+  }).filter(Boolean);
 }
 
 /** US EPA Air Quality Index bands. */

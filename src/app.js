@@ -6,9 +6,10 @@ import {
   validPlace, checkForecast,
 } from './weather.js';
 import { coordinateLabel, parseCoordinates } from './geo.js';
-import { skyMood, hourConditions, sunTimes } from './mood.js';
+import { skyMood, conditionsAt, sunTimes } from './mood.js';
 import { createCache, retryDelay } from './cache.js';
 import { icon as draw } from './icons.js';
+import { createPanels } from './panels.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,6 +25,7 @@ const state = {
   place: savedPlace(),
   data: null,
   air: null,
+  airHourly: null,
   loadedAt: 0,
 };
 let globe = null;
@@ -151,9 +153,11 @@ async function show(raw) {
   save('weather:place', JSON.stringify(place));
   state.data = data;
   state.air = air?.current ?? null;
+  state.airHourly = air?.hourly ?? null;
   // A saved answer counts from when it was fetched, so it is refreshed on time.
   state.loadedAt = forecast.at;
   render();
+  $('spoken').textContent = `${placeLabel(place)}: ${summarise(data.current, state.unit)}`;
   if (place.unnamed) nameLater(place);
 }
 
@@ -204,6 +208,7 @@ setInterval(refreshIfStale, 60 * 1000);
 /** The units button names the unit in use, whether or not a forecast has loaded yet. */
 function showUnit() {
   $('units').textContent = state.unit === 'c' ? '°C' : '°F';
+  $('units').ariaLabel = state.unit === 'c' ? '°C, switch to Fahrenheit' : '°F, switch to Celsius';
 }
 
 /** A local time from the forecast (such as 2026-12-12T21:00) as the instant it is there. */
@@ -223,12 +228,9 @@ function render() {
   // the moon is in the sky itself, so this one is hidden (index.html): one moon, not two.
   const moonAge = (time) => moonPhase(placeTime(time, data)).age;
   $('nowIcon').innerHTML = draw(icon, { moonAge: moonAge(current.time), className: 'wx wx-hero' });
-  $('nowTemp').textContent = formatTemperature(current.temperature_2m, unit);
   $('nowPlace').textContent = placeLabel(place);
-  $('nowSummary').textContent = summarise(current, unit);
   $('nowRange').textContent = days[0] ? `H: ${formatTemperature(days[0].max, unit)}  L: ${formatTemperature(days[0].min, unit)}` : '';
   const outlook = rainOutlook(data.hourly, current.time);
-  $('outlook').innerHTML = `${draw(outlook.next ? '☔' : '🌤️')}<span>${esc(outlookText(outlook))}</span>`;
   // Times are the place's own local time, which may not be the viewer's.
   $('updated').textContent = current.time ? `Updated ${current.time.slice(11, 16)} ${data.timezone_abbreviation ?? ''} local time` : '';
 
@@ -265,9 +267,10 @@ function render() {
   }).join('');
 
   $('tiles').innerHTML = tiles(data, days, outlook, unit);
-  if (preview) showHour(preview.at, preview.chosen); // marks the new cards, in the unit now in use
-  else paintSky();
   for (const id of ['current', 'hourlyCard', 'dailyCard', 'detailsCard']) $(id).hidden = false;
+  panels.render();
+  if (preview) showMoment(preview.x, preview.chosen); // marks the new cards, in the unit now in use
+  else paintSky();
 
   $('globeCaption').textContent = caption(place, data);
   if (globe) {
@@ -307,15 +310,20 @@ setInterval(() => { if (!preview && !document.hidden) paintSky(); }, 60 * 1000);
 // Point at an hour of the strip or a day of the forecast, or tap it, and the sky shows
 // that hour: the sun where it will be, and the clouds, rain, wind and warmth forecast.
 function showHour(at, chosen) {
+  showMoment(state.data?.hourly?.time?.indexOf(at) ?? -1, chosen);
+}
+/** The same for any moment, `x` hours into the forecast: the dial plays through the minutes between hours. */
+function showMoment(x, chosen) {
   const { data, unit } = state;
-  const i = data?.hourly?.time?.indexOf(at) ?? -1;
-  if (i < 0) return;
-  const conditions = hourConditions(data.hourly, i);
-  preview = { at, chosen, conditions };
+  const conditions = x >= 0 ? conditionsAt(data?.hourly, x, data?.daily) : null;
+  if (!conditions) return;
+  preview = { at: data.hourly.time[Math.min(data.hourly.time.length - 1, Math.round(x))], x, chosen, conditions };
   const { icon, text } = describeCode(conditions.weather_code, conditions.is_day);
-  const weekday = new Date(`${at}:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-  const moonAge = moonPhase(placeTime(at, data)).age;
-  $('skyAt').innerHTML = `${draw(icon, { moonAge })}<span>${esc(weekday)} ${esc(at.slice(11, 16))} · ${esc(text)}, ${esc(formatTemperature(conditions.temperature_2m, unit))}</span><b>Back to now</b>`;
+  const time = conditions.time;
+  const weekday = new Date(`${time}:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  const moonAge = moonPhase(placeTime(time, data)).age;
+  $('skyAt').innerHTML = `${draw(icon, { moonAge })}<span>${esc(weekday)} ${esc(time.slice(11, 16))} · ${esc(text)}, ${esc(formatTemperature(conditions.temperature_2m, unit))}</span><b>Back to now</b>`;
+  $('skyAt').setAttribute('aria-live', panels.playing ? 'off' : 'polite'); // a screen reader is not read every ten minutes of a day being played
   $('skyAt').hidden = false;
   markPreview();
   paintSky();
@@ -328,8 +336,9 @@ function backToNow() {
   paintSky();
 }
 function markPreview() {
-  for (const el of document.querySelectorAll('[data-at].on')) { el.classList.remove('on'); el.setAttribute('aria-pressed', 'false'); }
-  if (preview) for (const el of document.querySelectorAll('[data-at]')) if (el.dataset.at === preview.at) { el.classList.add('on'); el.setAttribute('aria-pressed', 'true'); }
+  for (const el of document.querySelectorAll('.hour.on, .day.on')) { el.classList.remove('on'); el.setAttribute('aria-pressed', 'false'); }
+  if (preview) for (const el of document.querySelectorAll('.hour, .day')) if (el.dataset.at === preview.at) { el.classList.add('on'); el.setAttribute('aria-pressed', 'true'); }
+  panels.mark();
 }
 let leaving = 0;
 let pressed = null;
@@ -350,7 +359,7 @@ for (const list of [$('hourly'), $('daily')]) {
     // a drag or a swipe along the strip is not a choice
     if (!at || (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 8)) return;
     if (preview?.chosen && preview.at === at) backToNow();
-    else showHour(at, true);
+    else { panels.stop(); showHour(at, true); }
   });
   // the same choice from the keyboard
   list.addEventListener('keydown', (e) => {
@@ -543,6 +552,14 @@ $('locate').addEventListener('click', () => {
     },
     { enableHighAccuracy: true, maximumAge: 60000, timeout: 20000 },
   );
+});
+
+const panels = createPanels({
+  state, load, save, getJson, getJsonSaved, showMoment, backToNow,
+  go: (place) => { $('place').value = place.name; show(place).catch(fail); },
+  preview: () => preview,
+  temp: (c) => formatTemperature(c, state.unit),
+  wind: (kmh) => formatWind(kmh, state.unit),
 });
 
 // The 3D map is an extra: it loads alongside the forecast, and if WebGL or the
