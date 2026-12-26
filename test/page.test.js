@@ -25,9 +25,9 @@ test('the only inline script is the import map, allowed by its hash', () => {
 });
 
 test('every host the code fetches from is in connect-src', () => {
-  const src = ['app.js', 'weather.js', 'globe.js', 'streets.js'].map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')).join('\n');
+  const src = ['app.js', 'weather.js', 'usual.js', 'globe.js', 'streets.js'].map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')).join('\n');
   const connect = csp.split(';').find((d) => d.trim().startsWith('connect-src ')) ?? '';
-  for (const host of ['api.open-meteo.com', 'geocoding-api.open-meteo.com', 'air-quality-api.open-meteo.com', 'nominatim.openstreetmap.org']) {
+  for (const host of ['api.open-meteo.com', 'geocoding-api.open-meteo.com', 'air-quality-api.open-meteo.com', 'archive-api.open-meteo.com', 'nominatim.openstreetmap.org']) {
     assert.ok(src.includes(host), `${host} is used`);
     assert.ok(connect.includes(`https://${host}`), `${host} is allowed`);
   }
