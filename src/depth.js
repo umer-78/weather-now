@@ -32,7 +32,7 @@ if (fine && !reduce) {
     el.classList.remove('lit');
   };
   const move = throttled((e) => {
-    const el = e.target.closest?.('.tile');
+    const el = e.target.closest?.('.tile, .skycard');
     if (active && active !== el) rest(active);
     active = el;
     if (!el) return;
